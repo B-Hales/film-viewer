@@ -133,6 +133,7 @@ a{color:var(--accent)}
     </div>
     <div class="row" style="margin-bottom:8px">
       <button id="flip" class="on" title="Films are usually mirrored; flip to read right">Read right (unmirror)</button>
+      <button id="page" title="Show the whole printed page instead of just the art on it (P)">Full page</button>
     </div>
     <div class="row shirts">
       <span class="sub">Shirt</span>
@@ -176,7 +177,7 @@ if(location.protocol==='file:' && !/[?&]local\b/.test(location.search)){
 // A .prt is PJL header + HP RTL: an embedded BMP thumbnail (ESC*n0P,<len>L)
 // followed by a 1-bit raster (ESC*r<w>S, ESC*r<h>T, ESC*b<mode>M, rows ESC*b<n>W).
 var films = [];
-var selId = null, mode = 'film', flip = true, shirt = '#2b2b2e';
+var selId = null, mode = 'film', flip = true, shirt = '#2b2b2e', fullPage = false;
 var nextId = 1;
 
 function latin(u8, a, b){ var s=''; for(var i=a;i<b;i++){ if(u8[i]) s+=String.fromCharCode(u8[i]); } return s; }
@@ -573,6 +574,8 @@ function shown(){ return mode==='film' ? films.filter(function(f){return f.id===
 function bounds(list){
   if(!list.length) return null;
   var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  // full page: the whole raster the RIP/Illustrator wrote (films keep W/H from before ink cropping)
+  if(fullPage){ list.forEach(function(f){ x0=0; y0=0; x1=Math.max(x1,f.W); y1=Math.max(y1,f.H*f.ry); }); return {x0:x0,y0:y0,x1:x1,y1:y1}; }
   list.forEach(function(f){ x0=Math.min(x0,f.x0); y0=Math.min(y0,f.y0*f.ry); x1=Math.max(x1,f.x0+f.w); y1=Math.max(y1,(f.y0+f.h)*f.ry); });
   return {x0:x0,y0:y0,x1:x1,y1:y1};
 }
@@ -600,7 +603,7 @@ function render(){
   // fill: stage outside the design area, shirt/film inside
   var ox=view.cx-W/2*s, oy=view.cy-H/2*s;
   var xs=new Float64Array(W); for(var X=0;X<W;X++){ var sx=ox+(X+.5)*s; if(flipNow&&b) sx=b.x0+b.x1-sx; xs[X]=sx; }
-  var padPx = b ? Math.max(b.x1-b.x0,b.y1-b.y0)*0.04 : 0;
+  var padPx = b && !fullPage ? Math.max(b.x1-b.x0,b.y1-b.y0)*0.04 : 0;
   for(var Y=0;Y<H;Y++){
     var sy=oy+(Y+.5)*s, inY = b && sy>=b.y0-padPx && sy<b.y1+padPx;
     for(var X2=0;X2<W;X2++){
@@ -640,7 +643,7 @@ function render(){
     var dpi = gf[0].dpiX;
     var zoom = 1/view.scale;
     hud.hidden=false;
-    hud.textContent = (b ? ((b.x1-b.x0)/dpi).toFixed(2)+'" × '+((b.y1-b.y0)/dpi).toFixed(2)+'" art  ·  ' : '') + Math.round(zoom*100)+'%  ·  '+(gf[0].mirrored&&!flip?'as filmed (mirrored)':'reading right');
+    hud.textContent = (b ? ((b.x1-b.x0)/dpi).toFixed(2)+'" × '+((b.y1-b.y0)/dpi).toFixed(2)+'" '+(fullPage?'page':'art')+'  ·  ' : '') + Math.round(zoom*100)+'%  ·  '+(gf[0].mirrored&&!flip?'as filmed (mirrored)':'reading right');
   } else hud.hidden=true;
 }
 
@@ -838,12 +841,15 @@ document.addEventListener('drop',function(e){ main.classList.remove('over'); if(
 function setMode(m){ mode=m; document.getElementById('mComp').classList.toggle('on',m==='comp'); document.getElementById('mFilm').classList.toggle('on',m==='film'); draw(); }
 document.getElementById('mComp').onclick=function(){ setMode('comp'); };
 document.getElementById('mFilm').onclick=function(){ setMode('film'); };
+try{ fullPage=localStorage.getItem('fvPage')==='1'; }catch(e){}
+document.getElementById('page').classList.toggle('on',fullPage);
+document.getElementById('page').onclick=function(){ fullPage=!fullPage; this.classList.toggle('on',fullPage); try{ localStorage.setItem('fvPage',fullPage?'1':''); }catch(e){} fit(); };
 document.getElementById('flip').onclick=function(){ flip=!flip; this.classList.toggle('on',flip); draw(); };
 document.getElementById('shirt').oninput=function(e){ shirt=e.target.value; draw(); };
 [].forEach.call(document.querySelectorAll('[data-shirt]'),function(b){ b.onclick=function(){ shirt=b.dataset.shirt; document.getElementById('shirt').value=shirt; setMode('comp'); }; });
 document.getElementById('fit').onclick=fit;
 document.getElementById('one').onclick=function(){ view.scale=1/(window.devicePixelRatio||1); draw(); };
-document.addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT')return; if(e.key==='f')fit(); if(e.key==='m'){document.getElementById('flip').click();} if(e.key==='1')document.getElementById('one').click(); });
+document.addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT')return; if(e.key==='f')fit(); if(e.key==='m'){document.getElementById('flip').click();} if(e.key==='p'){document.getElementById('page').click();} if(e.key==='1')document.getElementById('one').click(); });
 
 // ---------- find a design on the server ----------
 // A web page can't open server paths itself, so each drive's folder is picked once
