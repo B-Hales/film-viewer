@@ -271,6 +271,10 @@ function decode(buf, name){
     thumb: thumb ? URL.createObjectURL(new Blob([thumb],{type:'image/bmp'})) : null
   };
   f.ry = f.dpiX/f.dpiY; // rows are stretched by this to display square
+  // PAGEBBOX {x, y, w, h} in raster px: where the Illustrator page sits on the (wider) film raster.
+  // ColorPrint and PRT Rip centre the page on the 23" media, so the raster carries blank film to one side.
+  var pb=(pjl.PAGEBBOX||'').replace(/[{}\s]/g,'').split(',').map(Number);
+  f.page = (pb.length===4 && pb[2]>0 && pb[3]>0 && !pb.some(isNaN)) ? {x:pb[0],y:pb[1],w:pb[2],h:pb[3]} : {x:0,y:0,w:W,h:H};
   // films from one RIP job share the MULTIPRT id; its entries read "user ^ job ^ position ^ file"
   var mp = (pjl.MULTIPRT||'').match(/"([^"]*)"/g) || [], jp = mp[1] ? mp[1].replace(/"/g,'').split(/\s*\^\s*/) : [];
   f.group = mp[0] || pjl.JOBNAME || name;
@@ -284,6 +288,7 @@ function decode(buf, name){
     ['RIP color',attr(si,'ChannelColor')],
     ['Art size',(f.w/f.dpiX).toFixed(2)+'" × '+(f.h/f.dpiY).toFixed(2)+'"'],
     ['Film size',(f.W/f.dpiX).toFixed(2)+'" × '+(f.H/f.dpiY).toFixed(2)+'"'],
+    ['Page size',(f.page.w/f.dpiX).toFixed(2)+'" × '+(f.page.h/f.dpiY).toFixed(2)+'"'+(f.page.x?' at '+(f.page.x/f.dpiX).toFixed(2)+'" in':'')],
     ['Raster',W+' × '+H+' px @ '+f.dpiX+(f.dpiY!==f.dpiX?'×'+f.dpiY:'')+' dpi'],
     ['Notes',attr(si,'Notes')||'—']
   ];
@@ -574,8 +579,8 @@ function shown(){ return mode==='film' ? films.filter(function(f){return f.id===
 function bounds(list){
   if(!list.length) return null;
   var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
-  // full page: the whole raster the RIP/Illustrator wrote (films keep W/H from before ink cropping)
-  if(fullPage){ list.forEach(function(f){ x0=0; y0=0; x1=Math.max(x1,f.W); y1=Math.max(y1,f.H*f.ry); }); return {x0:x0,y0:y0,x1:x1,y1:y1}; }
+  // full page = the Illustrator page (a .prt's PAGEBBOX; a .ps plate is already one page)
+  if(fullPage){ list.forEach(function(f){ var pg=f.page||{x:0,y:0,w:f.W,h:f.H}; x0=Math.min(x0,pg.x); y0=Math.min(y0,pg.y*f.ry); x1=Math.max(x1,pg.x+pg.w); y1=Math.max(y1,(pg.y+pg.h)*f.ry); }); return {x0:x0,y0:y0,x1:x1,y1:y1}; }
   list.forEach(function(f){ x0=Math.min(x0,f.x0); y0=Math.min(y0,f.y0*f.ry); x1=Math.max(x1,f.x0+f.w); y1=Math.max(y1,(f.y0+f.h)*f.ry); });
   return {x0:x0,y0:y0,x1:x1,y1:y1};
 }
