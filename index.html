@@ -777,7 +777,9 @@ function assignPlacement(f){
   if(m){ place=m[1]; nd=m[2].replace(/\s+$/,''); } else place=n;
   place=place.replace(/ setup\b/ig,'').replace(/\s+/g,' ').replace(/^\s+|\s+$/g,'');
   f.set=f.group; f.setLabel=n;
-  f.group='P:'+place.toUpperCase(); f.groupLabel=place||f.groupLabel;
+  // .ps plates (300 dpi, unmirrored) and .prt films (1200x900, mirrored) of the same placement
+  // live in different coordinate spaces, so they must never share a composite/fit/flip group
+  f.group='P:'+place.toUpperCase()+(/\.ps$/i.test(f.file)?'|PS':'|PRT'); f.groupLabel=place||f.groupLabel;
   f.nd=nd ? nd.replace(/\s+/g,' ').toUpperCase() : '';
 }
 function sortFilms(){
